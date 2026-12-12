@@ -14,6 +14,18 @@ MODES = ("companion","hybrid","custom","music","original","off")
 ANIMATIONS = ("automatic","idle","dance","talk","listen","think","happy","sad","sleep","alert","wave")
 ROOT = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home()/".config")))/"genesis-companion"
 CONFIG = ROOT/"settings.json"
+BUILTIN = Path(__file__).resolve().parent/"assets"
+
+def list_packs():
+    builtins=packs.catalog(BUILTIN)
+    reserved={p["id"] for p in builtins}
+    return [dict(p,builtin=True) for p in builtins]+[dict(p,builtin=False) for p in packs.catalog(ROOT/"packs") if p["id"] not in reserved]
+
+def get_pack(pack_id):
+    if any(p["id"]==pack_id for p in packs.catalog(BUILTIN)):
+        return packs.get(BUILTIN,pack_id)
+    return packs.get(ROOT/"packs",pack_id)
+
 DEFAULT = {"character":"01","mode":"original","animation":"automatic","fps":8,"voice":False,"music":True,"hardware_reactions":True}
 LOCK = RLock()
 
@@ -64,14 +76,14 @@ function playFrames(frames){const token=++animationToken;const ctx=byId('oled').
  for(let p=0;p<8192;p++){let c=(bytes.charCodeAt(p>>3)&(128>>(p&7)))?255:0;img.data.set([c,c,c,255],p*4)}
  ctx.putImageData(img,0,0);i=(i+1)%frames.length;setTimeout(draw,frame.duration_ms)}
  draw()}
-async function refreshLibrary(){const d=await result(await fetch('/api/packs'));const el=byId('library'),previous=el.value;el.replaceChildren();for(const p of d.packs){const o=document.createElement('option');o.value=p.id;o.textContent=p.title+' ('+p.frame_count+' frames)';el.append(o)}if([...el.options].some(o=>o.value===previous))el.value=previous}
+async function refreshLibrary(){const d=await result(await fetch('/api/packs'));const el=byId('library'),previous=el.value;el.replaceChildren();for(const p of d.packs){const o=document.createElement('option');o.value=p.id;o.textContent=p.title+' ('+p.frame_count+' frames'+(p.builtin?', built-in':'')+')';el.append(o)}if([...el.options].some(o=>o.value===previous))el.value=previous}
 async function installPack(pack){await result(await fetch('/api/packs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pack)}));await refreshLibrary();byId('library').value=pack.id;byId('packstatus').textContent='Saved '+pack.title}
 function action(id,fn){byId(id).onclick=async()=>{try{await fn()}catch(e){byId('packstatus').textContent=e.message||'Operation failed'}}}
 action('install',async()=>{if(!latestFrames)throw new Error('Preview an animation first');await installPack({schema:1,id:byId('packid').value,title:byId('packtitle').value,character:byId('packchar').value,frames:latestFrames})});
 action('playpack',async()=>{const id=byId('library').value;if(!id)throw new Error('No saved animation');const p=await result(await fetch('/api/packs/'+encodeURIComponent(id)));latestFrames=p.frames;byId('packid').value=p.id;byId('packtitle').value=p.title;byId('packchar').value=p.character;playFrames(p.frames);byId('assetstatus').textContent=p.title+' — '+p.frames.length+' frames'});
 action('exportpack',async()=>{const id=byId('library').value;if(!id)throw new Error('No saved animation');const p=await result(await fetch('/api/packs/'+encodeURIComponent(id)));const url=URL.createObjectURL(new Blob([JSON.stringify(p)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 action('importpack',async()=>{const f=byId('jsonpack').files[0];if(!f||f.size>400000)throw new Error('Choose a JSON pack up to 400 KB');await installPack(JSON.parse(await f.text()))});
-refreshLibrary().catch(e=>byId('packstatus').textContent=e.message);
+refreshLibrary().then(()=>{if(byId('library').value)byId('playpack').click()}).catch(e=>byId('packstatus').textContent=e.message);
 document.querySelector('#preview').onclick=async()=>{
  const status=document.querySelector('#assetstatus'),file=document.querySelector('#asset').files[0];
  if(!file||file.size>4194304){status.textContent='Select a PNG/GIF up to 4 MiB.';return}
@@ -106,10 +118,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_host():
             return self.reply(403,{"error":"Local host only"})
         if self.path == "/api/packs":
-            return self.reply(200,{"packs":packs.catalog(ROOT/"packs")})
+            return self.reply(200,{"packs":list_packs()})
         if self.path.startswith("/api/packs/"):
             try:
-                return self.reply(200,packs.get(ROOT/"packs",self.path.removeprefix("/api/packs/")))
+                return self.reply(200,get_pack(self.path.removeprefix("/api/packs/")))
             except (ValueError,OSError,TypeError,RecursionError):
                 return self.reply(404,{"error":"Pack not found"})
         if self.path == "/":
@@ -150,6 +162,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not 0<n<=packs.MAX_PACK_BYTES:
                     raise ValueError("Invalid size")
                 pack=packs.parse(self.rfile.read(n))
+                if any(p["id"]==pack["id"] for p in packs.catalog(BUILTIN)):
+                    return self.reply(409,{"error":"Built-in artwork is read-only; choose a new pack ID"})
                 packs.install(ROOT/"packs",pack)
             except (ValueError,TypeError,RecursionError):
                 return self.reply(400,{"error":"Invalid animation pack"})
