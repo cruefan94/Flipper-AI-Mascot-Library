@@ -15,15 +15,15 @@ async function capability(){const d=await api('/api/chat/status');if(character!=
 capability().catch(e=>status.textContent=e.message);
 $('save').addEventListener('click',()=>setTimeout(()=>capability().catch(()=>{}),400));
 function speechEvent(active){talkQueue=talkQueue.catch(()=>{}).then(()=>api('/api/events',active?{event:'talk',seconds:4}:{event:'clear',name:'talk'})).catch(()=>{})}
-function stopSpeech(){clearInterval(talkTimer);talkTimer=null;$('mouthlevel').value=0;speechEvent(false)}
+function stopSpeech(){clearInterval(talkTimer);talkTimer=null;$('mouthlevel').value=0;speechEvent(false);api('/api/display/mouth',{level:0}).catch(()=>{})}
 for(const event of ['pause','ended','error','emptied'])player.addEventListener(event,stopSpeech);
 player.addEventListener('play',async()=>{
- clearInterval(talkTimer);speechEvent(true);let last=performance.now();
+ clearInterval(talkTimer);speechEvent(true);let last=performance.now(),lastMouth=0,mouthPending=false;
  try{if(!speechContext){speechContext=new AudioContext();speechAnalyser=speechContext.createAnalyser();speechAnalyser.fftSize=256;const source=speechContext.createMediaElementSource(player);source.connect(speechAnalyser);speechAnalyser.connect(speechContext.destination)}await speechContext.resume()}catch(e){status.textContent='Speech envelope unavailable: '+e.message}
  if(player.paused)return;
  const buffer=speechAnalyser?new Uint8Array(speechAnalyser.fftSize):null;
  talkTimer=setInterval(()=>{if(player.paused){stopSpeech();return}
- if(buffer){speechAnalyser.getByteTimeDomainData(buffer);let sum=0;for(const x of buffer)sum+=((x-128)/128)**2;$('mouthlevel').value=Math.min(1,Math.sqrt(sum/buffer.length)*4)}
+ if(buffer){speechAnalyser.getByteTimeDomainData(buffer);let sum=0;for(const x of buffer)sum+=((x-128)/128)**2;$('mouthlevel').value=Math.min(1,Math.sqrt(sum/buffer.length)*4);if(!mouthPending&&performance.now()-lastMouth>=150){lastMouth=performance.now();mouthPending=true;api('/api/display/mouth',{level:Number($('mouthlevel').value)}).catch(()=>{}).finally(()=>{mouthPending=false})}}
  if(performance.now()-last>1500){last=performance.now();speechEvent(true)}
  },50)
 });
