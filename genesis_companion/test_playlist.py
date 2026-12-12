@@ -21,8 +21,9 @@ class PlaylistTests(unittest.TestCase):
         now[0]=10
         self.assertEqual(r.current(items)[0],0)
         now[0]=12
-        r.current(items,paused=True)
-        self.assertEqual(r.current(items)[0],0)
+        self.assertEqual(r.current(items,paused=True)[0],0)
+        now[0]=13
+        self.assertEqual(r.current(items,paused=True)[0],0)
         now[0]=15
         self.assertEqual(r.current(items)[0],0)
         now[0]=18
