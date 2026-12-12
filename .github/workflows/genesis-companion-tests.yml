@@ -30,3 +30,4 @@ jobs:
       - run: node test_music.js
       - run: python -c 'import studio; from pathlib import Path; Path("/tmp/genesis-inline.js").write_text(studio.PAGE.split("<script>",1)[1].split("</script>",1)[0])'
       - run: node --check /tmp/genesis-inline.js
+      - run: node --check dialogue.js
