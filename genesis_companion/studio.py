@@ -1,5 +1,7 @@
 """Genesis Companion Studio: isolated local preview and configuration foundation."""
 import json
+import base64
+import tempfile
 import os
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -42,7 +44,7 @@ def save(data):
 PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Genesis Companion Studio</title><style>body{font:16px system-ui;background:#15191e;color:#eee;max-width:640px;margin:32px auto;padding:16px}label{display:block;margin:16px 0}select,input,button{font:inherit}button{padding:10px}#status{color:#a8d5ba}</style>
 <h1>Genesis Companion Studio</h1><p>Local configuration foundation — OLED and audio are not connected.</p>
-<form id="settings"></form><button id="save">Save preferences</button><p id="status"></p>
+<section><h2>OLED animation preview</h2><canvas id="oled" width="128" height="64" style="width:100%;max-width:512px;image-rendering:pixelated;background:#000"></canvas><label>Import original or personal PNG/GIF <input id="asset" type="file" accept=".png,.gif"></label><label>Sprite sheet rows <input id="rows" type="number" min="1" max="240" value="1"></label><label>Sprite sheet columns <input id="cols" type="number" min="1" max="240" value="1"></label><button id="preview">Preview import</button><p id="assetstatus">No artwork loaded. Preview only; does not control hardware.</p></section><form id="settings"></form><button id="save">Save preferences</button><p id="status"></p>
 <script>
 (async()=>{const r=await fetch('/api/settings');const d=await r.json();const f=document.querySelector('#settings');
 for(const [k,v] of Object.entries(d.settings)){const l=document.createElement('label');l.textContent=k.replaceAll('_',' ')+' ';let el;
@@ -51,6 +53,25 @@ else{el=document.createElement('input');el.type=typeof v==='boolean'?'checkbox':
 el.name=k;l.append(el);f.append(l)}
 document.querySelector('#save').onclick=async()=>{const s={};for(const el of f.elements)s[el.name]=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(s)});document.querySelector('#status').textContent=r.ok?'Saved locally. No hardware changes.':'Save failed.'}
 })().catch(()=>document.querySelector('#status').textContent='Unable to load settings');
+
+let animationToken=0;
+document.querySelector('#preview').onclick=async()=>{
+ const status=document.querySelector('#assetstatus'),file=document.querySelector('#asset').files[0];
+ if(!file||file.size>4194304){status.textContent='Select a PNG/GIF up to 4 MiB.';return}
+ const token=++animationToken;
+ try{
+ const rows=Number(document.querySelector('#rows').value),columns=Number(document.querySelector('#cols').value);
+ const params=new URLSearchParams({rows,columns});
+ const r=await fetch('/api/preview?'+params,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
+ const d=await r.json();if(token!==animationToken)return;
+ if(!r.ok)throw new Error(d.error);
+ const ctx=document.querySelector('#oled').getContext('2d'),img=ctx.createImageData(128,64);
+ let i=0;function draw(){if(token!==animationToken)return;const frame=d.frames[i],bytes=atob(frame.bitmap);
+ for(let p=0;p<8192;p++){let c=(bytes.charCodeAt(p>>3)&(128>>(p&7)))?255:0;img.data.set([c,c,c,255],p*4)}
+ ctx.putImageData(img,0,0);i=(i+1)%d.frames.length;setTimeout(draw,frame.duration_ms)}
+ status.textContent=d.frames.length+' native monochrome frame(s). Local preview only.';draw();
+ }catch(e){if(token===animationToken)status.textContent=e.message||'Import failed'}
+};
 </script>"""
 
 class Handler(BaseHTTPRequestHandler):
@@ -69,7 +90,30 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200,{"settings":load(),"options":{"character":CHARACTERS,"mode":{x:x for x in MODES},"animation":{x:x for x in ANIMATIONS}}})
         else:
             self.reply(404,{"error":"Not found"})
+    def preview(self):
+        from urllib.parse import urlsplit, parse_qs
+        if self.headers.get_content_type() != "application/octet-stream" or self.headers.get("Origin") not in (None,"http://127.0.0.1:8765","http://localhost:8765"):
+            return self.reply(403,{"error":"Local binary requests only"})
+        try:
+            from animation import import_animation, import_sheet
+        except ImportError:
+            return self.reply(503,{"error":"Install Pillow in the project environment first"})
+        try:
+            n=int(self.headers.get("Content-Length","0"))
+            q=parse_qs(urlsplit(self.path).query)
+            rows=int(q.get("rows",["1"])[0]); cols=int(q.get("columns",["1"])[0])
+            if not 0<n<=4194304 or not 1<=rows*cols<=240 or min(rows,cols)<1:
+                raise ValueError("Invalid import limits")
+            with tempfile.TemporaryDirectory() as directory:
+                source=Path(directory)/"image"
+                source.write_bytes(self.rfile.read(n))
+                frames=import_sheet(source,rows,cols) if rows*cols>1 else import_animation(source)
+            self.reply(200,{"frames":[{"bitmap":base64.b64encode(f.bitmap).decode("ascii"),"duration_ms":f.duration_ms} for f in frames]})
+        except (OSError,ValueError,TypeError,OverflowError):
+            self.reply(400,{"error":"Invalid or unsupported image"})
     def do_POST(self):
+        if self.path.startswith("/api/preview?"):
+            return self.preview()
         if self.path != "/api/settings":
             return self.reply(404,{"error":"Not found"})
         if self.headers.get_content_type() != "application/json" or self.headers.get("Origin") not in (None,"http://127.0.0.1:8765","http://localhost:8765"):
