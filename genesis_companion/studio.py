@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import RLock
+import packs
+from PIL import Image
 
 CHARACTERS = {"01":"Chibi Idol","02":"Classic Anime","05":"Android Core","06":"Mechanic Girl","09":"Tactical Operator","11":"School Uniform","12":"Hacker Girl","14":"Medic AI"}
 MODES = ("companion","hybrid","custom","music","original","off")
@@ -44,7 +46,7 @@ def save(data):
 PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Genesis Companion Studio</title><style>body{font:16px system-ui;background:#15191e;color:#eee;max-width:640px;margin:32px auto;padding:16px}label{display:block;margin:16px 0}select,input,button{font:inherit}button{padding:10px}#status{color:#a8d5ba}</style>
 <h1>Genesis Companion Studio</h1><p>Local configuration foundation — OLED and audio are not connected.</p>
-<section><h2>OLED animation preview</h2><canvas id="oled" width="128" height="64" style="width:100%;max-width:512px;image-rendering:pixelated;background:#000"></canvas><label>Import original or personal PNG/GIF <input id="asset" type="file" accept=".png,.gif"></label><label>Sprite sheet rows <input id="rows" type="number" min="1" max="240" value="1"></label><label>Sprite sheet columns <input id="cols" type="number" min="1" max="240" value="1"></label><button id="preview">Preview import</button><p id="assetstatus">No artwork loaded. Preview only; does not control hardware.</p></section><form id="settings"></form><button id="save">Save preferences</button><p id="status"></p>
+<section><h2>OLED animation preview</h2><canvas id="oled" width="128" height="64" style="width:100%;max-width:512px;image-rendering:pixelated;background:#000"></canvas><label>Import original or personal PNG/GIF <input id="asset" type="file" accept=".png,.gif"></label><label>Sprite sheet rows <input id="rows" type="number" min="1" max="240" value="1"></label><label>Sprite sheet columns <input id="cols" type="number" min="1" max="240" value="1"></label><button id="preview">Preview import</button><p id="assetstatus">No artwork loaded. Preview only; does not control hardware.</p></section><section><h2>Animation library</h2><label>Pack ID <input id="packid" value="custom-animation" maxlength="48"></label><label>Title <input id="packtitle" value="Custom animation" maxlength="80"></label><label>Character <select id="packchar"><option value="custom">Custom</option><option value="01">Chibi Idol</option><option value="02">Classic Anime</option><option value="05">Android Core</option><option value="06">Mechanic Girl</option><option value="09">Tactical Operator</option><option value="11">School Uniform</option><option value="12">Hacker Girl</option><option value="14">Medic AI</option></select></label><button id="install">Save preview to library</button><label>Saved animations <select id="library"></select></label><button id="playpack">Play selected</button> <button id="exportpack">Export pack</button><label>Import saved JSON pack <input id="jsonpack" type="file" accept=".json"></label><button id="importpack">Import pack</button><p id="packstatus" role="status"></p></section><form id="settings"></form><button id="save">Save preferences</button><p id="status"></p>
 <script>
 (async()=>{const r=await fetch('/api/settings');const d=await r.json();const f=document.querySelector('#settings');
 for(const [k,v] of Object.entries(d.settings)){const l=document.createElement('label');l.textContent=k.replaceAll('_',' ')+' ';let el;
@@ -54,22 +56,34 @@ el.name=k;l.append(el);f.append(l)}
 document.querySelector('#save').onclick=async()=>{const s={};for(const el of f.elements)s[el.name]=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(s)});document.querySelector('#status').textContent=r.ok?'Saved locally. No hardware changes.':'Save failed.'}
 })().catch(()=>document.querySelector('#status').textContent='Unable to load settings');
 
-let animationToken=0;
+let animationToken=0, latestFrames=null;
+const byId=id=>document.getElementById(id);
+async function result(r){const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d}
+function playFrames(frames){const token=++animationToken;const ctx=byId('oled').getContext('2d'),img=ctx.createImageData(128,64);let i=0;
+ function draw(){if(token!==animationToken)return;const frame=frames[i],bytes=atob(frame.bitmap);
+ for(let p=0;p<8192;p++){let c=(bytes.charCodeAt(p>>3)&(128>>(p&7)))?255:0;img.data.set([c,c,c,255],p*4)}
+ ctx.putImageData(img,0,0);i=(i+1)%frames.length;setTimeout(draw,frame.duration_ms)}
+ draw()}
+async function refreshLibrary(){const d=await result(await fetch('/api/packs'));const el=byId('library'),previous=el.value;el.replaceChildren();for(const p of d.packs){const o=document.createElement('option');o.value=p.id;o.textContent=p.title+' ('+p.frame_count+' frames)';el.append(o)}if([...el.options].some(o=>o.value===previous))el.value=previous}
+async function installPack(pack){await result(await fetch('/api/packs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pack)}));await refreshLibrary();byId('library').value=pack.id;byId('packstatus').textContent='Saved '+pack.title}
+function action(id,fn){byId(id).onclick=async()=>{try{await fn()}catch(e){byId('packstatus').textContent=e.message||'Operation failed'}}}
+action('install',async()=>{if(!latestFrames)throw new Error('Preview an animation first');await installPack({schema:1,id:byId('packid').value,title:byId('packtitle').value,character:byId('packchar').value,frames:latestFrames})});
+action('playpack',async()=>{const id=byId('library').value;if(!id)throw new Error('No saved animation');const p=await result(await fetch('/api/packs/'+encodeURIComponent(id)));latestFrames=p.frames;byId('packid').value=p.id;byId('packtitle').value=p.title;byId('packchar').value=p.character;playFrames(p.frames);byId('assetstatus').textContent=p.title+' — '+p.frames.length+' frames'});
+action('exportpack',async()=>{const id=byId('library').value;if(!id)throw new Error('No saved animation');const p=await result(await fetch('/api/packs/'+encodeURIComponent(id)));const url=URL.createObjectURL(new Blob([JSON.stringify(p)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+action('importpack',async()=>{const f=byId('jsonpack').files[0];if(!f||f.size>400000)throw new Error('Choose a JSON pack up to 400 KB');await installPack(JSON.parse(await f.text()))});
+refreshLibrary().catch(e=>byId('packstatus').textContent=e.message);
 document.querySelector('#preview').onclick=async()=>{
  const status=document.querySelector('#assetstatus'),file=document.querySelector('#asset').files[0];
  if(!file||file.size>4194304){status.textContent='Select a PNG/GIF up to 4 MiB.';return}
- const token=++animationToken;
+ const token=++animationToken;latestFrames=null;
  try{
  const rows=Number(document.querySelector('#rows').value),columns=Number(document.querySelector('#cols').value);
  const params=new URLSearchParams({rows,columns});
  const r=await fetch('/api/preview?'+params,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
  const d=await r.json();if(token!==animationToken)return;
  if(!r.ok)throw new Error(d.error);
- const ctx=document.querySelector('#oled').getContext('2d'),img=ctx.createImageData(128,64);
- let i=0;function draw(){if(token!==animationToken)return;const frame=d.frames[i],bytes=atob(frame.bitmap);
- for(let p=0;p<8192;p++){let c=(bytes.charCodeAt(p>>3)&(128>>(p&7)))?255:0;img.data.set([c,c,c,255],p*4)}
- ctx.putImageData(img,0,0);i=(i+1)%d.frames.length;setTimeout(draw,frame.duration_ms)}
- status.textContent=d.frames.length+' native monochrome frame(s). Local preview only.';draw();
+ latestFrames=d.frames;playFrames(d.frames);
+ status.textContent=d.frames.length+' native monochrome frame(s). Local preview only.';
  }catch(e){if(token===animationToken)status.textContent=e.message||'Import failed'}
 };
 </script>"""
@@ -83,7 +97,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control","no-store")
         self.end_headers()
         self.wfile.write(body)
+    def local_host(self):
+        return self.headers.get("Host") in ("127.0.0.1:8765","localhost:8765")
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(15)
     def do_GET(self):
+        if not self.local_host():
+            return self.reply(403,{"error":"Local host only"})
+        if self.path == "/api/packs":
+            return self.reply(200,{"packs":packs.catalog(ROOT/"packs")})
+        if self.path.startswith("/api/packs/"):
+            try:
+                return self.reply(200,packs.get(ROOT/"packs",self.path.removeprefix("/api/packs/")))
+            except (ValueError,OSError,TypeError,RecursionError):
+                return self.reply(404,{"error":"Pack not found"})
         if self.path == "/":
             self.reply(200,PAGE,"text/html")
         elif self.path == "/api/settings":
@@ -109,9 +137,25 @@ class Handler(BaseHTTPRequestHandler):
                 source.write_bytes(self.rfile.read(n))
                 frames=import_sheet(source,rows,cols) if rows*cols>1 else import_animation(source)
             self.reply(200,{"frames":[{"bitmap":base64.b64encode(f.bitmap).decode("ascii"),"duration_ms":f.duration_ms} for f in frames]})
-        except (OSError,ValueError,TypeError,OverflowError):
+        except (OSError,ValueError,TypeError,OverflowError,Image.DecompressionBombError):
             self.reply(400,{"error":"Invalid or unsupported image"})
     def do_POST(self):
+        if not self.local_host():
+            return self.reply(403,{"error":"Local host only"})
+        if self.path == "/api/packs":
+            if self.headers.get_content_type() != "application/json" or self.headers.get("Origin") not in (None,"http://127.0.0.1:8765","http://localhost:8765"):
+                return self.reply(403,{"error":"Local JSON requests only"})
+            try:
+                n=int(self.headers.get("Content-Length","0"))
+                if not 0<n<=packs.MAX_PACK_BYTES:
+                    raise ValueError("Invalid size")
+                pack=packs.parse(self.rfile.read(n))
+                packs.install(ROOT/"packs",pack)
+            except (ValueError,TypeError,RecursionError):
+                return self.reply(400,{"error":"Invalid animation pack"})
+            except OSError:
+                return self.reply(500,{"error":"Cannot save animation pack"})
+            return self.reply(200,{"saved":True})
         if self.path.startswith("/api/preview?"):
             return self.preview()
         if self.path != "/api/settings":
