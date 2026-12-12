@@ -39,7 +39,7 @@ class Renderer:
         self.started=0.0
         self.frames=()
 
-    def render(self,settings,state,fetch_pack,telemetry=None,custom_pack=None,mouth=None):
+    def render(self,settings,state,fetch_pack,telemetry=None,custom_pack=None,mouth=None,dance_phase=None):
         telemetry=telemetry or {}
         mode=settings["mode"]
         event=state["state"]
@@ -77,6 +77,9 @@ class Renderer:
                 self.key=key
                 self.started=now
             frame=frame_at(self.frames,int((now-self.started)*1000))
+            if event=="dance" and mode!="custom" and dance_phase is not None:
+                duration=sum(f.duration_ms for f in self.frames)
+                frame=frame_at(self.frames,int((dance_phase%1.0)*duration))
             # Optional reviewed talk pack convention: 3 frames ordered closed,
             # half-open, open. Other talk packs keep their original timing.
             if event=="talk" and mode!="custom" and mouth is not None and len(self.frames)==3:
