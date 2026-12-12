@@ -49,9 +49,7 @@ class RefreshTests(unittest.TestCase):
         self.assertTrue(self.refresh.disabled)
         self.assertAlmostEqual(self.now,.5)
     def test_fast_patch(self):
-        raw=FIXTURE+b"        time.sleep(update_frequency)\n"
-        # Fixture's trailing statement must belong to the function at four spaces.
-        raw=FIXTURE.replace(b"    fan.on()",b"        time.sleep(update_frequency)\n    fan.on()")
+        raw=FIXTURE.replace(b"    fan.on()",b"    if True:\n        time.sleep(update_frequency)\n    fan.on()")
         with patch("pironman_stage.VENDOR_BLOB",blob_sha(raw)):
             _,patched=transform(raw,True)
         self.assertIn("idle_sleep(update_frequency, oled, image",patched)
