@@ -24,7 +24,15 @@ class PlaylistTests(unittest.TestCase):
         r.current(items,paused=True)
         self.assertEqual(r.current(items)[0],0)
         now[0]=15
+        self.assertEqual(r.current(items)[0],0)
+        now[0]=18
         self.assertEqual(r.current(items)[0],1)
+        self.assertEqual(r.step(items,1),2)
+        self.assertEqual(r.current(items)[0],2)
+        self.assertEqual(r.step(items,1),0)
+        self.assertEqual(r.current(items)[0],0)
+        self.assertEqual(r.step(items,-1),2)
+        self.assertEqual(r.current(items)[0],2)
         r.reset()
         self.assertEqual(r.current(items)[0],0)
     def test_validation(self):
