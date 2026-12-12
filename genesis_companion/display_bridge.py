@@ -6,6 +6,9 @@ import binascii
 import http.client
 import json
 from dataclasses import dataclass
+from threading import Event, Lock, Thread
+from time import monotonic
+from math import isfinite
 
 @dataclass(frozen=True)
 class Output:
@@ -72,3 +75,88 @@ def owner_tick(draw_original,draw_bitmap,read=fetch):
     except (OSError,ValueError,TypeError):
         draw_original()
         return "fallback",4
+
+
+class FrameCache:
+    """Non-blocking handoff for an existing display owner.
+    A background reader may publish frames; the owner never performs HTTP.
+    Expired/invalid data releases the display to its original routine.
+    """
+    def __init__(self,clock=monotonic,max_age=0.6):
+        if type(max_age) not in (int,float) or not isfinite(max_age) or not 0.1<=max_age<=2:
+            raise ValueError("Invalid maximum frame age")
+        self.clock=clock
+        self.max_age=max_age
+        self.lock=Lock()
+        self.value=None
+        self.timestamp=0.0
+
+    def publish(self,output):
+        if not isinstance(output,Output):
+            raise ValueError("Invalid frame")
+        # Validate even when the reader is replaced by a test or local adapter.
+        checked=decode({"intent":output.intent,"bitmap":base64.b64encode(output.bitmap).decode("ascii") if output.bitmap is not None else None,"fps":output.fps,"physical_output":False})
+        with self.lock:
+            self.value=checked
+            self.timestamp=self.clock()
+
+    def clear(self):
+        with self.lock:
+            self.value=None
+
+    def read(self):
+        with self.lock:
+            age=self.clock()-self.timestamp
+            if self.value is None or not 0<=age<self.max_age:
+                return Output("release",None,4)
+            return self.value
+
+
+class FrameWorker:
+    """Explicitly started, bounded polling worker; never writes OLED or GPIO."""
+    def __init__(self,reader=fetch,cache=None):
+        self.reader=reader
+        self.cache=cache if cache is not None else FrameCache()
+        self.stop_event=Event()
+        self.lifecycle=Lock()
+        self.thread=None
+
+    def start(self):
+        with self.lifecycle:
+            if self.thread is not None and self.thread.is_alive():
+                raise RuntimeError("Frame worker already running")
+            self.cache.clear()
+            self.stop_event.clear()
+            self.thread=Thread(target=self._loop,name="genesis-frame-reader",daemon=True)
+            self.thread.start()
+
+    def _loop(self):
+        try:
+            while not self.stop_event.is_set():
+                began=monotonic()
+                delay=0.25
+                try:
+                    output=self.reader()
+                    if self.stop_event.is_set():
+                        break
+                    self.cache.publish(output)
+                    delay=1/max(1,min(15,output.fps)) if output.intent!="release" else 0.25
+                except (OSError,ValueError,TypeError,AttributeError,http.client.HTTPException,RecursionError):
+                    self.cache.clear()
+                self.stop_event.wait(max(0.01,delay-(monotonic()-began)))
+        finally:
+            self.cache.clear()
+
+    def stop(self):
+        with self.lifecycle:
+            self.stop_event.set()
+            self.cache.clear()
+            if self.thread is not None:
+                self.thread.join(timeout=1)
+                if self.thread.is_alive():
+                    return False
+                self.thread=None
+            return True
+
+    def owner_tick(self,draw_original,draw_bitmap):
+        return owner_tick(draw_original,draw_bitmap,read=self.cache.read)
