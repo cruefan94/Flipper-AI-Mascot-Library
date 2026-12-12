@@ -37,7 +37,14 @@ class PackTests(unittest.TestCase):
                 self.assertIn(b"Animation library",request("/"))
                 request("/api/packs",json.dumps(self.pack).encode())
                 self.assertEqual(json.loads(request("/api/packs/idol-test")),self.pack)
-                self.assertEqual(len(json.loads(request("/api/packs"))["packs"]),1)
+                catalog=json.loads(request("/api/packs"))["packs"]
+                self.assertEqual({p["id"] for p in catalog},{"idol-test","chibi-idol-dance"})
+                built=json.loads(request("/api/packs/chibi-idol-dance"))
+                self.assertEqual(len(packs.to_frames(built)),8)
+                self.assertTrue(all(f.duration_ms==120 for f in packs.to_frames(built)))
+                with self.assertRaises(HTTPError) as protected:
+                    request("/api/packs",json.dumps(built).encode())
+                self.assertEqual(protected.exception.code,409)
                 with self.assertRaises(HTTPError) as e:
                     request("/api/packs",host="external.invalid")
                 self.assertEqual(e.exception.code,403)
