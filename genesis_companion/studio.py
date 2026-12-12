@@ -7,6 +7,8 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import RLock
 import packs
+import conversation
+import speech
 from behaviour import Behaviour, EVENTS, STATES, CHARACTERS as CHARACTER_IDS
 from PIL import Image
 
@@ -91,7 +93,7 @@ def save(data):
 PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Genesis Companion Studio</title><style>body{font:16px system-ui;background:#15191e;color:#eee;max-width:640px;margin:32px auto;padding:16px}label{display:block;margin:16px 0}select,input,button{font:inherit}button{padding:10px}#status{color:#a8d5ba}</style>
 <h1>Genesis Companion Studio</h1><p>Local configuration foundation — OLED and audio are not connected.</p>
-<section><h2>OLED animation preview</h2><canvas id="oled" width="128" height="64" style="width:100%;max-width:512px;image-rendering:pixelated;background:#000"></canvas><label>Import original or personal PNG/GIF <input id="asset" type="file" accept=".png,.gif"></label><label>Sprite sheet rows <input id="rows" type="number" min="1" max="240" value="1"></label><label>Sprite sheet columns <input id="cols" type="number" min="1" max="240" value="1"></label><button id="preview">Preview import</button><p id="assetstatus">No artwork loaded. Preview only; does not control hardware.</p></section><section><h2>Animation library</h2><label>Pack ID <input id="packid" value="custom-animation" maxlength="48"></label><label>Title <input id="packtitle" value="Custom animation" maxlength="80"></label><label>Character <select id="packchar"><option value="custom">Custom</option><option value="01">Chibi Idol</option><option value="02">Classic Anime</option><option value="05">Android Core</option><option value="06">Mechanic Girl</option><option value="09">Tactical Operator</option><option value="11">School Uniform</option><option value="12">Hacker Girl</option><option value="14">Medic AI</option></select></label><button id="install">Save preview to library</button><label>Saved animations <select id="library"></select></label><button id="playpack">Play selected</button> <button id="exportpack">Export pack</button><label>Import saved JSON pack <input id="jsonpack" type="file" accept=".json"></label><button id="importpack">Import pack</button><p id="packstatus" role="status"></p></section><section><h2>Companion behaviour lab</h2><p>Local simulation only. Save character and animation settings below, then trigger events. Unavailable original art is shown as missing, not substituted.</p><canvas id="liveoled" width="128" height="64" style="width:100%;max-width:512px;image-rendering:pixelated;background:#000"></canvas><p id="livestatus" role="status"></p><label>Simulate event <select id="event"><option value="greet">Greeting</option><option value="music">Music</option><option value="listen">Listening</option><option value="think">Thinking</option><option value="talk">Talking</option><option value="success">Success</option><option value="failure">Failure</option><option value="warning">Warning</option><option value="sleep">Sleep</option></select></label><button id="signal">Trigger for 10 seconds</button> <button id="clearevents">Clear events</button><label>Animation state <select id="routestate"><option>idle</option><option>dance</option><option>listen</option><option>think</option><option>talk</option><option>happy</option><option>sad</option><option>sleep</option><option>alert</option><option>wave</option></select></label><button id="assignroute">Assign selected library pack to its character and state</button> <button id="resetroute">Reset route</button><p id="eventstatus" role="status"></p></section><section><h2>Local music reaction</h2><p>Choose audio stored on this browser device. Audio is not uploaded. This is not system-wide Pi or P4 audio capture.</p><input id="musicfile" type="file" accept="audio/*"><audio id="musicplayer" controls preload="metadata" style="width:100%"></audio><p id="musicstatus" role="status">No music loaded.</p></section><form id="settings"></form><button id="save">Save preferences</button><p id="status"></p>
+<section><h2>OLED animation preview</h2><canvas id="oled" width="128" height="64" style="width:100%;max-width:512px;image-rendering:pixelated;background:#000"></canvas><label>Import original or personal PNG/GIF <input id="asset" type="file" accept=".png,.gif"></label><label>Sprite sheet rows <input id="rows" type="number" min="1" max="240" value="1"></label><label>Sprite sheet columns <input id="cols" type="number" min="1" max="240" value="1"></label><button id="preview">Preview import</button><p id="assetstatus">No artwork loaded. Preview only; does not control hardware.</p></section><section><h2>Animation library</h2><label>Pack ID <input id="packid" value="custom-animation" maxlength="48"></label><label>Title <input id="packtitle" value="Custom animation" maxlength="80"></label><label>Character <select id="packchar"><option value="custom">Custom</option><option value="01">Chibi Idol</option><option value="02">Classic Anime</option><option value="05">Android Core</option><option value="06">Mechanic Girl</option><option value="09">Tactical Operator</option><option value="11">School Uniform</option><option value="12">Hacker Girl</option><option value="14">Medic AI</option></select></label><button id="install">Save preview to library</button><label>Saved animations <select id="library"></select></label><button id="playpack">Play selected</button> <button id="exportpack">Export pack</button><label>Import saved JSON pack <input id="jsonpack" type="file" accept=".json"></label><button id="importpack">Import pack</button><p id="packstatus" role="status"></p></section><section><h2>Companion behaviour lab</h2><p>Local simulation only. Save character and animation settings below, then trigger events. Unavailable original art is shown as missing, not substituted.</p><canvas id="liveoled" width="128" height="64" style="width:100%;max-width:512px;image-rendering:pixelated;background:#000"></canvas><p id="livestatus" role="status"></p><label>Simulate event <select id="event"><option value="greet">Greeting</option><option value="music">Music</option><option value="listen">Listening</option><option value="think">Thinking</option><option value="talk">Talking</option><option value="success">Success</option><option value="failure">Failure</option><option value="warning">Warning</option><option value="sleep">Sleep</option></select></label><button id="signal">Trigger for 10 seconds</button> <button id="clearevents">Clear events</button><label>Animation state <select id="routestate"><option>idle</option><option>dance</option><option>listen</option><option>think</option><option>talk</option><option>happy</option><option>sad</option><option>sleep</option><option>alert</option><option>wave</option></select></label><button id="assignroute">Assign selected library pack to its character and state</button> <button id="resetroute">Reset route</button><p id="eventstatus" role="status"></p></section><section><h2>Local music reaction</h2><p>Choose audio stored on this browser device. Audio is not uploaded. This is not system-wide Pi or P4 audio capture.</p><input id="musicfile" type="file" accept="audio/*"><audio id="musicplayer" controls preload="metadata" style="width:100%"></audio><p id="musicstatus" role="status">No music loaded.</p></section><section><h2>Talk to your companion</h2><p>Uses your saved companion and local AI runtime. No cloud fallback. Microphone only records when requested; speech recognition requires a local Vosk model.</p><p id="chatcap">Checking configuration…</p><label><input type="checkbox" id="chathistory"> Remember this conversation in this tab only</label><div id="chatlog" role="log" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></div><label>Message <textarea id="chatmessage" maxlength="1200" rows="3" style="width:100%;box-sizing:border-box"></textarea></label><button id="chatsend">Send message</button> <button id="chatclear">Clear conversation</button><label>Microphone <select id="micdevice"><option value="">Default microphone</option></select></label><button id="micstart">Start recording</button> <button id="micstop" disabled>Stop and transcribe</button><p id="chatstatus" role="status"></p><audio id="replyaudio" controls hidden style="width:100%"></audio><label>Speech amplitude <meter id="mouthlevel" min="0" max="1" value="0"></meter></label><p>Amplitude is a lip-sync input; the final mouth sprites are not yet available.</p></section><form id="settings"></form><button id="save">Save preferences</button><p id="status"></p>
 <script src="/music.js"></script><script>
 (async()=>{const r=await fetch('/api/settings');const d=await r.json();const f=document.querySelector('#settings');
 for(const [k,v] of Object.entries(d.settings)){const l=document.createElement('label');l.textContent=k.replaceAll('_',' ')+' ';let el;
@@ -173,7 +175,7 @@ async function refreshLive(){
  finally{setTimeout(refreshLive,500)}
 }
 refreshLive();
-</script>"""
+</script><script src="/dialogue.js"></script>"""
 
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, data, mime="application/json"):
@@ -192,8 +194,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.local_host():
             return self.reply(403,{"error":"Local host only"})
-        if self.path == "/music.js":
-            return self.reply(200,(Path(__file__).resolve().parent/"music.js").read_text(),"application/javascript")
+        if self.path in ("/music.js","/dialogue.js"):
+            return self.reply(200,(Path(__file__).resolve().parent/self.path[1:]).read_text(),"application/javascript")
+        if self.path == "/api/chat/status":
+            settings=load()
+            return self.reply(200,{"character":settings["character"],"name":CHARACTERS[settings["character"]],"voice_enabled":settings["voice"],**speech.capabilities(settings["character"])})
         if self.path == "/api/behaviour":
             return self.reply(200,BEHAVIOUR.snapshot(load(),list_packs(),load_routes()))
         if self.path == "/api/packs":
@@ -230,9 +235,65 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200,{"frames":[{"bitmap":base64.b64encode(f.bitmap).decode("ascii"),"duration_ms":f.duration_ms} for f in frames]})
         except (OSError,ValueError,TypeError,OverflowError,Image.DecompressionBombError):
             self.reply(400,{"error":"Invalid or unsupported image"})
+    def chat(self):
+        if not conversation.CHAT_LOCK.acquire(blocking=False):
+            return self.reply(409,{"error":"Companion is busy"})
+        try:
+            n=int(self.headers.get("Content-Length","0"))
+            if not 0<n<=65000:
+                raise ValueError("Invalid request size")
+            data=json.loads(self.rfile.read(n))
+            if not isinstance(data,dict) or set(data)!={"character","message","history"}:
+                raise ValueError("Invalid chat request")
+            settings=load()
+            if settings["character"]!=data["character"]:
+                return self.reply(409,{"error":"Companion selection changed; please retry"})
+            character=settings["character"]
+            conversation.build_messages(character,data["message"],data["history"])
+            BEHAVIOUR.signal("think",120)
+            try:
+                text=conversation.complete(character,data["message"],data["history"])
+                response={"character":character,"name":CHARACTERS[character],"text":text,"audio":None,"voice_error":None}
+                if settings["voice"]:
+                    try:
+                        response["audio"]=base64.b64encode(speech.synthesize(character,text)).decode("ascii")
+                    except speech.SpeechError as exc:
+                        response["voice_error"]=str(exc)
+                return self.reply(200,response)
+            except conversation.ConversationError as exc:
+                return self.reply(503,{"error":str(exc)})
+            finally:
+                BEHAVIOUR.clear("think")
+        except (ValueError,TypeError,RecursionError):
+            return self.reply(400,{"error":"Invalid chat request"})
+        finally:
+            conversation.CHAT_LOCK.release()
+
+    def recognize(self):
+        if not conversation.CHAT_LOCK.acquire(blocking=False):
+            return self.reply(409,{"error":"Companion is busy"})
+        try:
+            n=int(self.headers.get("Content-Length","0"))
+            if not 0<n<=speech.MAX_WAV:
+                raise ValueError("Invalid audio size")
+            BEHAVIOUR.signal("listen",120)
+            return self.reply(200,{"text":speech.transcribe(self.rfile.read(n))})
+        except ValueError as exc:
+            return self.reply(400,{"error":str(exc)})
+        except speech.SpeechError as exc:
+            return self.reply(503,{"error":str(exc)})
+        finally:
+            BEHAVIOUR.clear("listen")
+            conversation.CHAT_LOCK.release()
+
     def do_POST(self):
         if not self.local_host():
             return self.reply(403,{"error":"Local host only"})
+        if self.path in ("/api/chat","/api/transcribe"):
+            expected="application/json" if self.path=="/api/chat" else "audio/wav"
+            if self.headers.get_content_type()!=expected or self.headers.get("Origin") not in (None,"http://127.0.0.1:8765","http://localhost:8765"):
+                return self.reply(403,{"error":"Local requests only"})
+            return self.chat() if self.path=="/api/chat" else self.recognize()
         if self.path in ("/api/events","/api/routes"):
             if self.headers.get_content_type() != "application/json" or self.headers.get("Origin") not in (None,"http://127.0.0.1:8765","http://localhost:8765"):
                 return self.reply(403,{"error":"Local JSON requests only"})
