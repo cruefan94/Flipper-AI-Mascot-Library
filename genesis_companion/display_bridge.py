@@ -140,7 +140,7 @@ class FrameWorker:
                     if self.stop_event.is_set():
                         break
                     self.cache.publish(output)
-                    delay=1/max(1,min(15,output.fps)) if output.intent!="release" else 0.25
+                    delay=min(0.25,self.cache.max_age/2,1/max(1,min(15,output.fps)))
                 except (OSError,ValueError,TypeError,AttributeError,http.client.HTTPException,RecursionError):
                     self.cache.clear()
                 self.stop_event.wait(max(0.01,delay-(monotonic()-began)))
@@ -156,7 +156,9 @@ class FrameWorker:
                 if self.thread.is_alive():
                     return False
                 self.thread=None
+            self.cache.clear()
             return True
 
     def owner_tick(self,draw_original,draw_bitmap):
-        return owner_tick(draw_original,draw_bitmap,read=self.cache.read)
+        read=(lambda:Output("release",None,4)) if self.stop_event.is_set() else self.cache.read
+        return owner_tick(draw_original,draw_bitmap,read=read)
