@@ -57,6 +57,11 @@ class DisplayTests(unittest.TestCase):
         self.pack=packs.from_frames("talk","Test only","01",[Frame(bytes([n])*1024,120) for n in (0,127,255)])
         for level,value in ((0,0),(.25,127),(.8,255)):
             self.assertEqual(self.render(mouth=level).bitmap,bytes([value])*1024)
+    def test_beat_phase(self):
+        self.assertEqual(self.render(dance_phase=0.1).bitmap,BLANK)
+        self.assertEqual(self.render(dance_phase=0.75).bitmap,bytes([255])*1024)
+        self.settings["mode"]="original"
+        self.assertIsNone(self.render(dance_phase=0.75).bitmap)
     def test_bridge(self):
         calls=[]
         draw_original=lambda:calls.append("original")
