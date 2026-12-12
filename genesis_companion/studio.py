@@ -39,7 +39,7 @@ BEHAVIOUR = Behaviour()
 ROUTES = ROOT/"routes.json"
 RENDERER = Renderer()
 OUTPUT_LOCK = RLock()
-OUTPUT_CACHE = {"until":0,"catalog":[],"telemetry_until":0,"telemetry":{},"mouth":None,"mouth_until":0}
+OUTPUT_CACHE = {"until":0,"catalog":[],"telemetry_until":0,"telemetry":{},"mouth":None,"mouth_until":0,"beat_phase":None,"beat_bpm":None,"beat_at":0}
 
 def custom_id():
     try:
@@ -76,7 +76,11 @@ def output_frame():
             OUTPUT_CACHE["telemetry_until"]=now+2
         state=BEHAVIOUR.snapshot(settings,OUTPUT_CACHE["catalog"],routes)
         mouth=OUTPUT_CACHE["mouth"] if now<OUTPUT_CACHE["mouth_until"] and "talk" in state["active_events"] else None
-        rendered=RENDERER.render(settings,state,get_pack,OUTPUT_CACHE["telemetry"],custom_id(),mouth)
+        age=now-OUTPUT_CACHE["beat_at"]
+        phase=None
+        if "music" in state["active_events"] and OUTPUT_CACHE["beat_phase"] is not None and 0<=age<0.8:
+            phase=(OUTPUT_CACHE["beat_phase"]+age*OUTPUT_CACHE["beat_bpm"]/120)%1.0
+        rendered=RENDERER.render(settings,state,get_pack,OUTPUT_CACHE["telemetry"],custom_id(),mouth,phase)
         return {"intent":rendered.intent,"bitmap":base64.b64encode(rendered.bitmap).decode("ascii") if rendered.bitmap is not None else None,"state":rendered.state,"pack_id":rendered.pack_id,"reason":rendered.reason,"fps":settings["fps"],"physical_output":False}
 
 
@@ -198,10 +202,11 @@ player.addEventListener('play',async()=>{
  try{
  if(!audioContext){audioContext=new (window.AudioContext||window.webkitAudioContext)();analyser=audioContext.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=0.15;const source=audioContext.createMediaElementSource(player);source.connect(analyser);analyser.connect(audioContext.destination)}
  await audioContext.resume();if(epoch!==musicEpoch||player.paused)return;
- musicActive=true;musicSignal(true);let lastSignal=performance.now();const bins=new Uint8Array(analyser.frequencyBinCount);
+ musicActive=true;musicSignal(true);let lastSignal=performance.now(),lastBeatPost=0,beatPending=false;const bins=new Uint8Array(analyser.frequencyBinCount);
  musicTimer=setInterval(()=>{if(epoch!==musicEpoch||player.paused)return;
  analyser.getByteFrequencyData(bins);const low=Math.max(1,Math.round(45*analyser.fftSize/audioContext.sampleRate)),high=Math.min(bins.length-1,Math.ceil(180*analyser.fftSize/audioContext.sampleRate));let energy=0;for(let i=low;i<=high;i++)energy+=bins[i]/255;energy/=Math.max(1,high-low+1);
  beatTracker.sample(audioContext.currentTime,energy);
+ const phase=beatTracker.phase(audioContext.currentTime);if(phase!==null&&beatTracker.bpm&&!beatPending&&performance.now()-lastBeatPost>=200){lastBeatPost=performance.now();beatPending=true;postJSON('/api/display/beat',{phase,bpm:beatTracker.bpm}).catch(()=>{}).finally(()=>{beatPending=false})}
  byId('musicstatus').textContent=beatTracker.bpm?'Estimated tempo: '+beatTracker.bpm+' BPM':'Listening for musical onsets…';
  if(performance.now()-lastSignal>1500){lastSignal=performance.now();musicSignal(true)}
  },30);
@@ -358,7 +363,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get_content_type()!=expected or self.headers.get("Origin") not in (None,"http://127.0.0.1:8765","http://localhost:8765"):
                 return self.reply(403,{"error":"Local requests only"})
             return self.chat() if self.path=="/api/chat" else self.recognize()
-        if self.path in ("/api/display/custom","/api/display/mouth"):
+        if self.path in ("/api/display/custom","/api/display/mouth","/api/display/beat"):
             if self.headers.get_content_type()!="application/json" or self.headers.get("Origin") not in (None,"http://127.0.0.1:8765","http://localhost:8765"):
                 return self.reply(403,{"error":"Local JSON requests only"})
             try:
@@ -377,6 +382,12 @@ class Handler(BaseHTTPRequestHandler):
                     with OUTPUT_LOCK:
                         OUTPUT_CACHE["mouth"]=level
                         OUTPUT_CACHE["mouth_until"]=monotonic()+0.8
+                elif self.path=="/api/display/beat" and set(data)=={"phase","bpm"}:
+                    phase,bpm=data["phase"],data["bpm"]
+                    if any(type(x) not in (int,float) or not isfinite(x) for x in (phase,bpm)) or not 0<=phase<1 or not 40<=bpm<=200:
+                        raise ValueError("Invalid beat")
+                    with OUTPUT_LOCK:
+                        OUTPUT_CACHE.update(beat_phase=phase,beat_bpm=bpm,beat_at=monotonic())
                 else:
                     raise ValueError("Invalid display request")
                 return self.reply(200,{"saved":True})
