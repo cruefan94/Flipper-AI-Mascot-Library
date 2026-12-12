@@ -47,3 +47,6 @@ jobs:
           python pironman_stage.py --source /tmp/pironman-v2-main.py --output /tmp/genesis-pironman-fast --fast-refresh
           python -m compileall -q /tmp/genesis-pironman-fast
           cat /tmp/genesis-pironman-fast/review.diff
+          curl --fail --silent --show-error --location --max-time 30 https://raw.githubusercontent.com/sunfounder/pironman/v2.0/pironman/oled.py -o /tmp/oled.py
+          python -c 'import commission; assert commission.inspect_vendor("/tmp/pironman-v2-main.py")["staging_allowed"]; assert commission.verify_stage("/tmp/genesis-pironman-staged"); assert commission.verify_stage("/tmp/genesis-pironman-fast")'
+      - run: node --check playlist.js
