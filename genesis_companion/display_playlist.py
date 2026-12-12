@@ -33,6 +33,7 @@ class Rotation:
         self.start=0
         self.last=None
         self.index=None
+        self.was_paused=False
 
     def reset(self):
         with self.lock:
@@ -49,9 +50,12 @@ class Rotation:
                 self.key=key
                 self.start=now
                 self.last=now
-            elif paused:
+                self.index=None
+                self.was_paused=False
+            elif paused or self.was_paused:
                 self.start+=max(0,now-self.last)
             self.last=now
+            self.was_paused=paused
             elapsed=max(0,now-self.start)%sum(i["seconds"] for i in items)
             for index,item in enumerate(items):
                 if elapsed<item["seconds"]:
@@ -60,3 +64,17 @@ class Rotation:
                     return index,item,item["seconds"]-elapsed,changed
                 elapsed-=item["seconds"]
             raise RuntimeError("Invalid playlist timing")
+
+    def step(self,items,direction):
+        """Move one slot forward/back; restart that slot's dwell interval."""
+        if type(direction) is not int or direction not in (-1,1):
+            raise ValueError("Invalid direction")
+        with self.lock:
+            index,_,_,_=self.current(items)
+            target=(index+direction)%len(items)
+            now=self.clock()
+            self.start=now-sum(i["seconds"] for i in items[:target])
+            self.last=now
+            self.index=None
+            self.was_paused=False
+            return target
