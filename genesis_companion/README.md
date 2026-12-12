@@ -2,10 +2,10 @@
 Standalone Raspberry Pi development branch. No Flipper firmware or Pironman service changes.
 
 ## Run local configuration prototype
-From the repository root, run `python3 genesis_companion/studio.py` and open http://127.0.0.1:8765 on the Pi. For remote use, an SSH local port forward is preferred; do not expose the unauthenticated prototype on the LAN. Stop with Ctrl+C. The settings interface uses the Python standard library; animation import and preview additionally require Pillow. Preferences are stored in ~/.config/genesis-companion/settings.json (or XDG_CONFIG_HOME).
+From the repository root, run `python3 genesis_companion/studio.py` and open http://127.0.0.1:8765 on the Pi. For remote use, an SSH local port forward is preferred; do not expose the unauthenticated prototype on the LAN. Stop with Ctrl+C. Studio requires Python 3.10+ and Pillow. Preferences are stored in ~/.config/genesis-companion/settings.json (or XDG_CONFIG_HOME).
 
 ## Approved designs
-01 Chibi Idol (approved dance preview), 02 Classic Anime, 05 Android Core, 06 Mechanic Girl, 09 Tactical Operator, 11 School Uniform, 12 Hacker Girl, 14 Medic AI. Names are registered; production artwork is not yet included. Preserve reviewed artwork and obtain approval for new designs/animations.
+01 Chibi Idol (approved dance preview), 02 Classic Anime, 05 Android Core, 06 Mechanic Girl, 09 Tactical Operator, 11 School Uniform, 12 Hacker Girl, 14 Medic AI. All eight names are registered. The approved Chibi Idol dance is bundled as the first native-resolution pack; the other artwork and animations remain pending. Preserve reviewed artwork and obtain approval for new designs/animations.
 
 ## Required implementation
 - Native 128x64 sequential bitmap frames, timing metadata, validated PNG/GIF imports and preview.
@@ -24,11 +24,20 @@ Use a Python virtual environment, with no sudo and no changes to system services
 
     cd genesis_companion
     python3 -m venv .venv
-    .venv/bin/python -m pip install Pillow
+    .venv/bin/python -m pip install 'Pillow>=11,<13'
     .venv/bin/python -m unittest -v
     .venv/bin/python studio.py
 
-The browser preview accepts local PNG/GIF files up to 4 MiB and PNG sprite sheets with explicit row/column counts. Imports are temporary, not installed companion packs. The preview displays actual sequential 128x64 bitmaps. No artwork or hardware device is bundled or activated by this change.
+The browser preview accepts local PNG/GIF files up to 4 MiB and PNG sprite sheets with explicit row/column counts. Preview imported files, then save them to the local animation library, or import/export versioned JSON packs. The bundled Chibi Idol dance opens automatically and its ID is protected against replacement. No hardware device is activated.
 
 ## Release quality gates
-The four-day target is a planning constraint, not authorization to skip tests or reduce artwork quality. Require reviewed original sprite frames for all eight characters; passing automated and browser tests; validated OLED ownership and restoration; tested audio, AI, music synchronization and failure recovery; resource measurements on the actual Pi; and preservation of the original Genesis services. Never describe a source-only or partial implementation as a complete build. Tests added in this branch have not yet been executed or verified on the Pi.
+The four-day target is a planning constraint, not authorization to skip tests or reduce artwork quality. Require reviewed original sprite frames for all eight characters; passing automated and browser tests; validated OLED ownership and restoration; tested audio, AI, music synchronization and failure recovery; resource measurements on the actual Pi; and preservation of the original Genesis services. Never describe a source-only or partial implementation as a complete build. GitHub Actions runs compile and regression checks on Python 3.11 and 3.13; actual Pi and browser validation remain required.
+
+## First milestone: local animation studio
+Run `.venv/bin/python launch.py` on the Pi desktop to start the local server and open the browser. This does not install a system service or a menu shortcut. Close the terminal or press Ctrl+C to stop. Use the local library to preview, store and export native frame packs, including custom non-character graphics. Built-in artwork is kept separately from user imports. Select companion and display-mode preferences independently; these do not yet drive a physical display. The current preview preserves frame timing rather than using the saved FPS preference.
+
+## Bundled artwork provenance
+`assets/chibi-idol-dance.json`: derived from the owner-reviewed original eight-frame Chibi Idol GIF generated for Genesis (not from a third-party mascot). Original source SHA-256: 13521cd1d72ebf1a2a3e51f06060c95f0ca888427ac911fc0c73aaed5b220cab. Source GIF dimensions 437x437; native export 128x64, one bit per pixel, 8 sequential frames, 120 ms per frame. The high-resolution source is retained in the conversation, not yet checked into GitHub. Other character art must follow the same review and provenance process.
+
+## Outstanding integration
+Actual OLED driver/ownership and restoring telemetry, audio device selection and Bluetooth profiles, speech and AI, live beat detection, RGB, authenticated remote controls, desktop menu shortcut, remaining original art, and end-to-end Pi testing are not implemented or validated by this milestone. No changes to the Flipper firmware or existing Genesis services.
