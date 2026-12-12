@@ -44,3 +44,6 @@ jobs:
           python pironman_stage.py --source /tmp/pironman-v2-main.py --output /tmp/genesis-pironman-staged
           python -m compileall -q /tmp/genesis-pironman-staged
           cat /tmp/genesis-pironman-staged/review.diff
+          python pironman_stage.py --source /tmp/pironman-v2-main.py --output /tmp/genesis-pironman-fast --fast-refresh
+          python -m compileall -q /tmp/genesis-pironman-fast
+          cat /tmp/genesis-pironman-fast/review.diff
