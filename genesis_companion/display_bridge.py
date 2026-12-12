@@ -58,11 +58,17 @@ def owner_tick(draw_original,draw_bitmap,read=fetch):
     """
     try:
         output=read()
-        if output.intent=="release":
-            draw_original()
-            return "original",output.fps
+        if output.intent not in ("release","frame","blank"):
+            raise ValueError("Invalid renderer intent")
+    except (OSError,ValueError,TypeError,AttributeError,http.client.HTTPException,RecursionError):
+        draw_original()
+        return "fallback",4
+    if output.intent=="release":
+        draw_original()
+        return "original",output.fps
+    try:
         draw_bitmap(output.bitmap)
         return "companion",output.fps
-    except (OSError,ValueError,TypeError,AttributeError,http.client.HTTPException,RecursionError):
+    except (OSError,ValueError,TypeError):
         draw_original()
         return "fallback",4
