@@ -91,8 +91,8 @@ def save(data):
 PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Genesis Companion Studio</title><style>body{font:16px system-ui;background:#15191e;color:#eee;max-width:640px;margin:32px auto;padding:16px}label{display:block;margin:16px 0}select,input,button{font:inherit}button{padding:10px}#status{color:#a8d5ba}</style>
 <h1>Genesis Companion Studio</h1><p>Local configuration foundation — OLED and audio are not connected.</p>
-<section><h2>OLED animation preview</h2><canvas id="oled" width="128" height="64" style="width:100%;max-width:512px;image-rendering:pixelated;background:#000"></canvas><label>Import original or personal PNG/GIF <input id="asset" type="file" accept=".png,.gif"></label><label>Sprite sheet rows <input id="rows" type="number" min="1" max="240" value="1"></label><label>Sprite sheet columns <input id="cols" type="number" min="1" max="240" value="1"></label><button id="preview">Preview import</button><p id="assetstatus">No artwork loaded. Preview only; does not control hardware.</p></section><section><h2>Animation library</h2><label>Pack ID <input id="packid" value="custom-animation" maxlength="48"></label><label>Title <input id="packtitle" value="Custom animation" maxlength="80"></label><label>Character <select id="packchar"><option value="custom">Custom</option><option value="01">Chibi Idol</option><option value="02">Classic Anime</option><option value="05">Android Core</option><option value="06">Mechanic Girl</option><option value="09">Tactical Operator</option><option value="11">School Uniform</option><option value="12">Hacker Girl</option><option value="14">Medic AI</option></select></label><button id="install">Save preview to library</button><label>Saved animations <select id="library"></select></label><button id="playpack">Play selected</button> <button id="exportpack">Export pack</button><label>Import saved JSON pack <input id="jsonpack" type="file" accept=".json"></label><button id="importpack">Import pack</button><p id="packstatus" role="status"></p></section><section><h2>Companion behaviour lab</h2><p>Local simulation only. Save character and animation settings below, then trigger events. Unavailable original art is shown as missing, not substituted.</p><canvas id="liveoled" width="128" height="64" style="width:100%;max-width:512px;image-rendering:pixelated;background:#000"></canvas><p id="livestatus" role="status"></p><label>Simulate event <select id="event"><option value="greet">Greeting</option><option value="music">Music</option><option value="listen">Listening</option><option value="think">Thinking</option><option value="talk">Talking</option><option value="success">Success</option><option value="failure">Failure</option><option value="warning">Warning</option><option value="sleep">Sleep</option></select></label><button id="signal">Trigger for 10 seconds</button> <button id="clearevents">Clear events</button><label>Animation state <select id="routestate"><option>idle</option><option>dance</option><option>listen</option><option>think</option><option>talk</option><option>happy</option><option>sad</option><option>sleep</option><option>alert</option><option>wave</option></select></label><button id="assignroute">Assign selected library pack to its character and state</button> <button id="resetroute">Reset route</button><p id="eventstatus" role="status"></p></section><form id="settings"></form><button id="save">Save preferences</button><p id="status"></p>
-<script>
+<section><h2>OLED animation preview</h2><canvas id="oled" width="128" height="64" style="width:100%;max-width:512px;image-rendering:pixelated;background:#000"></canvas><label>Import original or personal PNG/GIF <input id="asset" type="file" accept=".png,.gif"></label><label>Sprite sheet rows <input id="rows" type="number" min="1" max="240" value="1"></label><label>Sprite sheet columns <input id="cols" type="number" min="1" max="240" value="1"></label><button id="preview">Preview import</button><p id="assetstatus">No artwork loaded. Preview only; does not control hardware.</p></section><section><h2>Animation library</h2><label>Pack ID <input id="packid" value="custom-animation" maxlength="48"></label><label>Title <input id="packtitle" value="Custom animation" maxlength="80"></label><label>Character <select id="packchar"><option value="custom">Custom</option><option value="01">Chibi Idol</option><option value="02">Classic Anime</option><option value="05">Android Core</option><option value="06">Mechanic Girl</option><option value="09">Tactical Operator</option><option value="11">School Uniform</option><option value="12">Hacker Girl</option><option value="14">Medic AI</option></select></label><button id="install">Save preview to library</button><label>Saved animations <select id="library"></select></label><button id="playpack">Play selected</button> <button id="exportpack">Export pack</button><label>Import saved JSON pack <input id="jsonpack" type="file" accept=".json"></label><button id="importpack">Import pack</button><p id="packstatus" role="status"></p></section><section><h2>Companion behaviour lab</h2><p>Local simulation only. Save character and animation settings below, then trigger events. Unavailable original art is shown as missing, not substituted.</p><canvas id="liveoled" width="128" height="64" style="width:100%;max-width:512px;image-rendering:pixelated;background:#000"></canvas><p id="livestatus" role="status"></p><label>Simulate event <select id="event"><option value="greet">Greeting</option><option value="music">Music</option><option value="listen">Listening</option><option value="think">Thinking</option><option value="talk">Talking</option><option value="success">Success</option><option value="failure">Failure</option><option value="warning">Warning</option><option value="sleep">Sleep</option></select></label><button id="signal">Trigger for 10 seconds</button> <button id="clearevents">Clear events</button><label>Animation state <select id="routestate"><option>idle</option><option>dance</option><option>listen</option><option>think</option><option>talk</option><option>happy</option><option>sad</option><option>sleep</option><option>alert</option><option>wave</option></select></label><button id="assignroute">Assign selected library pack to its character and state</button> <button id="resetroute">Reset route</button><p id="eventstatus" role="status"></p></section><section><h2>Local music reaction</h2><p>Choose audio stored on this browser device. Audio is not uploaded. This is not system-wide Pi or P4 audio capture.</p><input id="musicfile" type="file" accept="audio/*"><audio id="musicplayer" controls preload="metadata" style="width:100%"></audio><p id="musicstatus" role="status">No music loaded.</p></section><form id="settings"></form><button id="save">Save preferences</button><p id="status"></p>
+<script src="/music.js"></script><script>
 (async()=>{const r=await fetch('/api/settings');const d=await r.json();const f=document.querySelector('#settings');
 for(const [k,v] of Object.entries(d.settings)){const l=document.createElement('label');l.textContent=k.replaceAll('_',' ')+' ';let el;
 if(d.options[k]){el=document.createElement('select');for(const [key,name] of Object.entries(d.options[k])){const o=document.createElement('option');o.value=key;o.textContent=name;el.append(o)}el.value=v}
@@ -139,6 +139,28 @@ eventAction('clearevents',()=>postJSON('/api/events',{event:'clear'}));
 async function updateRoute(reset){const id=byId('library').value;if(!id)throw new Error('Choose a library pack');const p=await result(await fetch('/api/packs/'+encodeURIComponent(id)));await postJSON('/api/routes',{character:p.character,state:byId('routestate').value,pack_id:reset?null:id});liveKey=null}
 eventAction('assignroute',()=>updateRoute(false));eventAction('resetroute',()=>updateRoute(true));
 let liveKey=null,liveToken=0;
+const beatTracker=new GenesisBeatTracker();
+let audioContext=null,analyser=null,musicURL=null,musicEpoch=0,musicTimer=null,musicRequest=Promise.resolve(),musicActive=false;
+const player=byId('musicplayer');
+function musicSignal(active){musicRequest=musicRequest.catch(()=>{}).then(()=>postJSON('/api/events',active?{event:'music',seconds:4}:{event:'clear',name:'music'})).catch(e=>byId('musicstatus').textContent='Music event unavailable: '+e.message)}
+function stopMusic(){musicEpoch++;clearInterval(musicTimer);musicTimer=null;musicActive=false;beatTracker.reset();musicSignal(false);byId('musicstatus').textContent='Music stopped'}
+byId('musicfile').onchange=()=>{player.pause();if(musicURL)URL.revokeObjectURL(musicURL);const file=byId('musicfile').files[0];if(!file)return;musicURL=URL.createObjectURL(file);player.src=musicURL;byId('musicstatus').textContent='Ready — press play'};
+player.addEventListener('play',async()=>{
+ const epoch=++musicEpoch;clearInterval(musicTimer);beatTracker.reset();
+ try{
+ if(!audioContext){audioContext=new (window.AudioContext||window.webkitAudioContext)();analyser=audioContext.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=0.15;const source=audioContext.createMediaElementSource(player);source.connect(analyser);analyser.connect(audioContext.destination)}
+ await audioContext.resume();if(epoch!==musicEpoch||player.paused)return;
+ musicActive=true;musicSignal(true);let lastSignal=performance.now();const bins=new Uint8Array(analyser.frequencyBinCount);
+ musicTimer=setInterval(()=>{if(epoch!==musicEpoch||player.paused)return;
+ analyser.getByteFrequencyData(bins);const low=Math.max(1,Math.round(45*analyser.fftSize/audioContext.sampleRate)),high=Math.min(bins.length-1,Math.ceil(180*analyser.fftSize/audioContext.sampleRate));let energy=0;for(let i=low;i<=high;i++)energy+=bins[i]/255;energy/=Math.max(1,high-low+1);
+ beatTracker.sample(audioContext.currentTime,energy);
+ byId('musicstatus').textContent=beatTracker.bpm?'Estimated tempo: '+beatTracker.bpm+' BPM':'Listening for musical onsets…';
+ if(performance.now()-lastSignal>1500){lastSignal=performance.now();musicSignal(true)}
+ },30);
+ }catch(e){stopMusic();byId('musicstatus').textContent='Audio analysis unavailable: '+e.message}
+});
+for(const event of ['pause','ended','error','emptied'])player.addEventListener(event,stopMusic);
+
 const liveCtx=byId('liveoled').getContext('2d');
 async function refreshLive(){
  try{
@@ -146,7 +168,7 @@ async function refreshLive(){
  byId('livestatus').textContent=d.character+' / '+d.state+(d.artwork_missing?' — original animation not available':' — '+d.pack_id)+(d.display_enabled?'':' — physical display mode: '+d.mode);
  const key=JSON.stringify([d.character,d.state,d.pack_id]);
  if(key!==liveKey){liveKey=key;const token=++liveToken;liveCtx.clearRect(0,0,128,64);
- if(d.pack_id){const p=await result(await fetch('/api/packs/'+encodeURIComponent(d.pack_id)));const img=liveCtx.createImageData(128,64);let i=0;function draw(){if(token!==liveToken)return;const f=p.frames[i],bytes=atob(f.bitmap);for(let j=0;j<8192;j++){const c=(bytes.charCodeAt(j>>3)&(128>>(j&7)))?255:0;img.data.set([c,c,c,255],j*4)}liveCtx.putImageData(img,0,0);i=(i+1)%p.frames.length;setTimeout(draw,f.duration_ms)}draw()}}
+ if(d.pack_id){const p=await result(await fetch('/api/packs/'+encodeURIComponent(d.pack_id)));const img=liveCtx.createImageData(128,64);let i=0;function draw(){if(token!==liveToken)return;const phase=d.state==="dance"&&musicActive&&audioContext?beatTracker.phase(audioContext.currentTime):null;const index=phase===null?i:Math.min(p.frames.length-1,Math.floor(phase*p.frames.length));const f=p.frames[index],bytes=atob(f.bitmap);for(let j=0;j<8192;j++){const c=(bytes.charCodeAt(j>>3)&(128>>(j&7)))?255:0;img.data.set([c,c,c,255],j*4)}liveCtx.putImageData(img,0,0);i=(i+1)%p.frames.length;setTimeout(draw,phase===null?f.duration_ms:50)}draw()}}
  }catch(e){liveKey=null;++liveToken;liveCtx.clearRect(0,0,128,64);byId('livestatus').textContent='Behaviour preview unavailable'}
  finally{setTimeout(refreshLive,500)}
 }
@@ -170,6 +192,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.local_host():
             return self.reply(403,{"error":"Local host only"})
+        if self.path == "/music.js":
+            return self.reply(200,(Path(__file__).resolve().parent/"music.js").read_text(),"application/javascript")
         if self.path == "/api/behaviour":
             return self.reply(200,BEHAVIOUR.snapshot(load(),list_packs(),load_routes()))
         if self.path == "/api/packs":
@@ -222,6 +246,8 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path=="/api/events":
                     if data=={"event":"clear"}:
                         BEHAVIOUR.clear()
+                    elif set(data)=={"event","name"} and data["event"]=="clear":
+                        BEHAVIOUR.clear(data["name"])
                     elif set(data)=={"event","seconds"}:
                         BEHAVIOUR.signal(data["event"],data["seconds"])
                     else:
