@@ -11,7 +11,7 @@ from pathlib import Path
 
 HERE=Path(__file__).resolve().parent
 VENDOR_BLOB="c219f17bbe5db7f0559dd2fa06538d1fc54474ad"
-HOOK_IMPORT="from genesis_display_hook import image_or_original"
+HOOK_IMPORT="try:\n    from genesis_display_hook import image_or_original\nexcept Exception:\n    def image_or_original(image):\n        return image"
 MARKER="# Genesis Companion Studio: normal OLED frame only"
 
 def blob_sha(data):
