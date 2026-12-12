@@ -1,5 +1,7 @@
 """Read-only compatibility audit. No sudo, I2C probes, configuration or service changes."""
 import glob
+import ast
+import hashlib
 import json
 import platform
 import shutil
@@ -51,6 +53,27 @@ def command(args):
     except (OSError,subprocess.TimeoutExpired):
         return {"status":"unavailable"}
 
+def inspect_display_source(root=Path("/opt/pironman")):
+    """Fingerprint known vendor files without executing or exposing their contents."""
+    result=[]
+    for name in ("main.py","oled.py","pironman/main.py","pironman/oled.py"):
+        path=Path(root)/name
+        try:
+            with path.open("rb") as source:
+                raw=source.read(524289)
+            if len(raw)>524288:
+                continue
+            node=ast.parse(raw,filename=str(path))
+            symbols=[]
+            for item in ast.walk(node):
+                if isinstance(item,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):
+                    if any(term in item.name.lower() for term in ("oled","display","screen","draw","fan","rgb")):
+                        symbols.append({"name":item.name,"line":item.lineno})
+            result.append({"path":str(path),"sha256":hashlib.sha256(raw).hexdigest(),"symbols":sorted(symbols,key=lambda x:x["line"])[:100]})
+        except (OSError,SyntaxError,ValueError):
+            continue
+    return result
+
 def audit():
     units=command(["systemctl","list-units","--type=service","--all","--no-legend","--no-pager"])
     services=[x.strip().split()[:4] for x in units.get("output","").splitlines() if any(k in x.lower() for k in ("pironman","genesis","llama","ollama","bluetooth","pipewire","wireplumber"))]
@@ -60,7 +83,7 @@ def audit():
             "services":services,"service_query":units["status"],
             "audio_tools":{x:bool(shutil.which(x)) for x in ("arecord","aplay","pactl","wpctl","bluetoothctl")},
             "audio_capture":command(["arecord","-l"]),"audio_playback":command(["aplay","-l"]),
-            "oled_owner_verified":False,"physical_activation_allowed":False,
+            "vendor_source_candidates":inspect_display_source(),"oled_owner_verified":False,"physical_activation_allowed":False,
             "note":"Device presence does not prove OLED controller, address, ownership, or audio compatibility."}
 
 if __name__=="__main__":
