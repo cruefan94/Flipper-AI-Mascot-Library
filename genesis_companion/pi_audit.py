@@ -4,6 +4,7 @@ import ast
 import hashlib
 import json
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -74,16 +75,53 @@ def inspect_display_source(root=Path("/opt/pironman")):
             continue
     return result
 
+def display_owner_candidates(services):
+    """Read selected systemd properties, never ExecStart arguments or environment."""
+    result=[]
+    roots={Path("/opt/pironman"),Path("/opt/pironman5")}
+    for fields in services:
+        unit=next((v for v in fields if isinstance(v,str) and re.fullmatch(r"[a-zA-Z0-9_.@-]+\.service",v)),None)
+        if not unit or "pironman" not in unit.lower():
+            continue
+        data=command(["systemctl","show",unit,"--property=FragmentPath,WorkingDirectory,MainPID,ActiveState,SubState","--no-pager"])
+        props={}
+        for line in data.get("output","").splitlines():
+            key,sep,value=line.partition("=")
+            if sep and key in ("FragmentPath","WorkingDirectory","MainPID","ActiveState","SubState"):
+                props[key]=value
+        working=props.get("WorkingDirectory")
+        if working and working.startswith("/") and working!="/":
+            roots.add(Path(working))
+        try:
+            pid=int(props.get("MainPID","0"))
+            if pid>0:
+                cwd=Path("/proc")/str(pid)/"cwd"
+                resolved=cwd.resolve(strict=True)
+                if resolved!=Path("/"):
+                    roots.add(resolved)
+        except (OSError,ValueError,RuntimeError):
+            pass
+        result.append({"unit":unit,"status":data["status"],"properties":props})
+    sources=[]
+    seen=set()
+    for root in sorted(roots,key=str):
+        for candidate in inspect_display_source(root):
+            if candidate["path"] not in seen:
+                sources.append(candidate)
+                seen.add(candidate["path"])
+    return {"units":result,"source_candidates":sources}
+
 def audit():
     units=command(["systemctl","list-units","--type=service","--all","--no-legend","--no-pager"])
     services=[x.strip().split()[:4] for x in units.get("output","").splitlines() if any(k in x.lower() for k in ("pironman","genesis","llama","ollama","bluetooth","pipewire","wireplumber"))]
+    owner=display_owner_candidates(services)
     return {"platform":platform.system(),"architecture":platform.machine(),"python":platform.python_version(),
             "board":read_text("/proc/device-tree/model"),"os_release":read_text("/etc/os-release"),
             "telemetry":telemetry(),"i2c_devices":sorted(glob.glob("/dev/i2c-*")),"spi_devices":sorted(glob.glob("/dev/spidev*")),
             "services":services,"service_query":units["status"],
             "audio_tools":{x:bool(shutil.which(x)) for x in ("arecord","aplay","pactl","wpctl","bluetoothctl")},
             "audio_capture":command(["arecord","-l"]),"audio_playback":command(["aplay","-l"]),
-            "vendor_source_candidates":inspect_display_source(),"oled_owner_verified":False,"physical_activation_allowed":False,
+            "vendor_source_candidates":owner["source_candidates"],"display_owner_candidates":owner["units"],"oled_owner_verified":False,"physical_activation_allowed":False,
             "note":"Device presence does not prove OLED controller, address, ownership, or audio compatibility."}
 
 if __name__=="__main__":
