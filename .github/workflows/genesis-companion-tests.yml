@@ -37,3 +37,10 @@ jobs:
         run: python -m playwright install --with-deps chromium
       - if: matrix.python == '3.11'
         run: python browser_smoke.py
+      - if: matrix.python == '3.11'
+        name: Verify staging against original Pironman v2.0 source
+        run: |
+          curl --fail --silent --show-error --location --max-time 30 https://raw.githubusercontent.com/sunfounder/pironman/v2.0/pironman/main.py -o /tmp/pironman-v2-main.py
+          python pironman_stage.py --source /tmp/pironman-v2-main.py --output /tmp/genesis-pironman-staged
+          python -m compileall -q /tmp/genesis-pironman-staged
+          cat /tmp/genesis-pironman-staged/review.diff
