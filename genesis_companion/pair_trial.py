@@ -147,6 +147,19 @@ def run(bundle,base,bridge=False,commission_report=None,no_browser=False):
     import studio
     studio.ROOT=profile;studio.CONFIG=profile/"settings.json";studio.ROUTES=profile/"routes.json"
     studio.CHARACTERS=PAIR.copy()
+    # Preserve stock warning text even if a prior trial profile contains
+    # an old user-defined alert mapping. No other profile is touched.
+    original_load_routes=studio.load_routes
+    original_assign_route=studio.assign_route
+    def safe_routes():
+        return {key:value for key,value in original_load_routes().items()
+                if key[0] in PAIR and key[1]!="alert"}
+    def safe_assign(character,state,pack_id):
+        if character not in PAIR or (state=="alert" and pack_id is not None):
+            raise ValueError("Trial warning artwork is reserved")
+        return original_assign_route(character,state,pack_id)
+    studio.load_routes=safe_routes
+    studio.assign_route=safe_assign
     studio.PAGE=pair_html(studio.PAGE,m,bridge)
     settings=studio.load()
     if settings["character"] not in PAIR:
