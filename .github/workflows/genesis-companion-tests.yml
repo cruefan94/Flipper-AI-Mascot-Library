@@ -41,6 +41,9 @@ jobs:
         name: All eight core states — guarded browser integration (synthetic fixtures)
         run: python browser_core_review.py
       - if: matrix.python == '3.11'
+        name: Two-model trial UI and warning protection
+        run: python browser_pair_smoke.py
+      - if: matrix.python == '3.11'
         name: Verify staging against original Pironman v2.0 source
         run: |
           curl --fail --silent --show-error --location --max-time 30 https://raw.githubusercontent.com/sunfounder/pironman/v2.0/pironman/main.py -o /tmp/pironman-v2-main.py
