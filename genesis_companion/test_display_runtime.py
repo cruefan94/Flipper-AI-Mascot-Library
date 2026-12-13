@@ -46,6 +46,25 @@ class DisplayTests(unittest.TestCase):
         self.assertIsNone(alert.pack_id)
         self.assertEqual(alert.reason,"Alert text fallback")
         self.assertNotEqual(alert.bitmap,BLANK)
+    def test_invalid_alert_art_preserves_warning_and_recovers(self):
+        self.settings["mode"]="custom"
+        self.state={"state":"alert","pack_id":"broken-alert"}
+        telemetry={"cpu_temp_c":54,"ram_percent":25,"disk_percent":45}
+        self.state["pack_id"]=None
+        expected=self.render(telemetry=telemetry,custom_pack="other")
+        self.state["pack_id"]="broken-alert"
+        def missing(_):
+            raise OSError("missing")
+        for fetch_pack in (missing,lambda _: {},lambda _: {"character":"14"}):
+            result=self.renderer.render(self.settings,self.state,fetch_pack,
+                                        telemetry=telemetry,custom_pack="other")
+            self.assertEqual(result,expected)
+        self.state={"state":"talk","pack_id":"talk"}
+        self.settings["mode"]="companion"
+        self.pack=packs.from_frames("talk","Test only","01",[Frame(bytes([n])*1024,120) for n in (0,127,255)])
+        self.assertEqual(self.render(mouth=.8).bitmap,bytes([255])*1024)
+        self.settings["mode"]="original"
+        self.assertEqual(self.render().intent,"release")
     def test_character_isolation_and_missing(self):
         self.settings["character"]="14"
         self.assertIsNone(self.render().pack_id)
