@@ -73,6 +73,8 @@ class Renderer:
                             raise ValueError("Character mismatch")
                     self.frames=packs.to_frames(pack)
                 except (OSError,ValueError,TypeError,KeyError,RecursionError):
+                    if event=="alert":
+                        return Render("frame",text_frame(["SYSTEM WARNING",*telemetry_lines(telemetry)]),event,None,"Alert text fallback")
                     return Render("frame",text_frame(["GENESIS",event.upper(),"Animation unavailable"]),event,None,"Invalid or unavailable pack")
                 self.key=key
                 self.started=now
