@@ -27,3 +27,28 @@ class CandidateTests(unittest.TestCase):
         p=root/"other.gif"
         Image.new("1",(128,64),1).save(p,duration=140)
         return p
+
+    def test_face_boundary(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            im=Image.new("1",(128,64))
+            im.putpixel((0,0),1)
+            frames=[]
+            for x,y in ((40,20),(41,20),(40,21)):
+                cel=im.copy()
+                cel.putpixel((x,y),1)
+                frames.append(Frame(cel.tobytes(),140))
+            p=packs.install(root,packs.from_frames("face","Face","02",frames))
+            report=verify(p,"talk",face_box=(40,20,42,22))
+            self.assertEqual(report["changed_pixels_vs_first"],[2,2])
+            with self.assertRaisesRegex(ValueError,"outside face"):
+                verify(p,"talk",face_box=(40,20,41,22))
+            with self.assertRaisesRegex(ValueError,"Invalid face"):
+                verify(p,"talk",face_box=(0,0,129,64))
+            # Static pixels outside the face are allowed; moving them is not.
+            cel=Image.frombytes("1",(128,64),frames[-1].bitmap)
+            cel.putpixel((127,63),1)
+            frames[-1]=Frame(cel.tobytes(),140)
+            p=packs.install(root,packs.from_frames("face","Face","02",frames))
+            with self.assertRaisesRegex(ValueError,r"127,63"):
+                verify(p,"talk",face_box=(40,20,42,22))
